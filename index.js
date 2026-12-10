@@ -1135,11 +1135,24 @@ const MOVE_PACKET_NAMES = new Set([
   "move_player_status_only",
 ]);
 
+function sendTickEnd(client, write) {
+  if (!client || client.__bansalNoTickEnd) return;
+  try {
+    write("tick_end", {});
+  } catch (err) {
+    client.__bansalNoTickEnd = true;
+    addLog("[Bot] Server does not accept tick_end packets");
+  }
+}
+
 function guardMovePackets(client) {
   if (!client || client.__bansalMoveGuard) return;
   client.__bansalMoveGuard = true;
   const originalWrite = client.write.bind(client);
   client.write = (name, params) => {
+    if (name === "tick_end") {
+      return originalWrite(name, params);
+    }
     if (!MOVE_PACKET_NAMES.has(name) || !params || typeof params !== "object") {
       return originalWrite(name, params);
     }
@@ -1159,7 +1172,11 @@ function guardMovePackets(client) {
       const limit = Math.abs(next[key]) <= Math.PI + 0.01 ? Math.PI / 2 - 0.01 : 90;
       next[key] = Math.max(-limit, Math.min(limit, next[key]));
     }
-    return originalWrite(name, next);
+    const result = originalWrite(name, next);
+    // Paper clears "already moved this tick" only when tick_end arrives.
+    // Without it, the next position packet is kicked as an invalid move.
+    sendTickEnd(client, originalWrite);
+    return result;
   };
 }
 
@@ -1300,6 +1317,10 @@ function createBot() {
         if (!Number.isFinite(bot.entity.yaw)) bot.entity.yaw = 0;
         if (!Number.isFinite(bot.entity.pitch)) bot.entity.pitch = 0;
       }
+      addInterval(() => {
+        if (!bot || !bot._client) return;
+        sendTickEnd(bot._client, bot._client.write.bind(bot._client));
+      }, 50);
 
       let modulesStarted = false;
       const startModules = () => {
