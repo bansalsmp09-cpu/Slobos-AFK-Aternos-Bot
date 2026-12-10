@@ -1342,8 +1342,22 @@ function createBot() {
             Math.min(maxPitch, bot.entity.pitch),
           );
         }
-        bot.physicsEnabled = false;
-        addLog("[Bot] Login settled. Staying still so the server accepts movement");
+        bot.physicsEnabled = true;
+        try {
+          bot.setControlState("forward", true);
+        } catch (err) {
+          addLog(`[Bot] Could not step forward: ${err.message}`);
+        }
+        setTimeout(() => {
+          if (!bot) return;
+          try {
+            bot.setControlState("forward", false);
+          } catch (err) {
+            /* already stopped */
+          }
+          bot.physicsEnabled = false;
+          addLog("[Bot] Stepped once so the server allows chat");
+        }, 1200);
         const mcData = require("minecraft-data")(bot.version);
         initializeModules(bot, mcData, null);
       };
