@@ -31,10 +31,10 @@
       "repeat": true,
       "repeat-delay": 120,
       "messages": [
-        "Subscribe to @BhuveshBansal YT",
-        "Subscribe to @BhuveshBansal YT",
-        "Subscribe to @BhuveshBansal YT"
-      ]
+  "/register BansalSMPbot BansalSMPbot",
+        "/login BansalSMPbot",
+        "Sub to @BhuveshBansal YT!!" 
+]
     },
     "chat-log": true,
     "auto-reconnect": true,
