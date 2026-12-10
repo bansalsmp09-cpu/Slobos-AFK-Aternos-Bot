@@ -6,6 +6,7 @@ const { Movements, pathfinder, goals } = require("mineflayer-pathfinder");
 const { GoalBlock } = goals;
 const config = require("./settings.json");
 const express = require("express");
+const https = require("https");
 
 // ============================================================
 // EXPRESS SERVER - Bansal SMP status page on this Vercel project
@@ -1311,6 +1312,12 @@ function createBot() {
         `[Bot] [+] Successfully spawned on server! (Version: ${bot.version})`,
       );
       addLog("[Bot] Standing still until login is accepted");
+      if (config.discord && config.discord.events && config.discord.events.connect) {
+        sendDiscordWebhook(
+          `Connected to \`${config.server.ip}\``,
+          0x4ade80,
+        );
+      }
 
       bot.physicsEnabled = false;
       if (bot.entity) {
@@ -1394,6 +1401,14 @@ function createBot() {
         botState.wasThrottled = true;
         forcedWaitMs = Math.max(forcedWaitMs, MIN_RECONNECT_MS);
       }
+
+      if (
+        config.discord &&
+        config.discord.events &&
+        config.discord.events.disconnect
+      ) {
+        sendDiscordWebhook(`Kicked: ${kickReason}`, 0xff0000);
+      }
     });
 
     // FIX: 'end' is the single reconnect trigger
@@ -1404,6 +1419,17 @@ function createBot() {
       spawnHandled = false;
 
       noteServerWait(String(reason || "").toLowerCase());
+
+      if (
+        config.discord &&
+        config.discord.events &&
+        config.discord.events.disconnect
+      ) {
+        sendDiscordWebhook(
+          `Disconnected: ${reason || "Unknown"}`,
+          0xf87171,
+        );
+      }
 
       if (!botRunning) {
         addLog("[Bot] Stopped. Not reconnecting.");
@@ -1912,6 +1938,15 @@ function chatModule(bot) {
     if (!bot || username === bot.username) return;
 
     try {
+      if (
+        config.discord &&
+        config.discord.enabled &&
+        config.discord.events &&
+        config.discord.events.chat
+      ) {
+        sendDiscordWebhook(`**${username}**: ${message}`, 0x7289da);
+      }
+
       if (config.chat && config.chat.respond) {
         const lowerMsg = message.toLowerCase();
         if (lowerMsg.includes("hello") || lowerMsg.includes("hi")) {
@@ -1926,6 +1961,59 @@ function chatModule(bot) {
       addLog("[Chat] Error:", e.message);
     }
   });
+}
+
+// ============================================================
+// DISCORD LOGS
+// ============================================================
+let lastDiscordSend = 0;
+const DISCORD_RATE_LIMIT_MS = 2000;
+
+function sendDiscordWebhook(content, color = 0x0099ff) {
+  if (
+    !config.discord ||
+    !config.discord.enabled ||
+    !config.discord.webhookUrl
+  ) {
+    return;
+  }
+
+  const now = Date.now();
+  if (now - lastDiscordSend < DISCORD_RATE_LIMIT_MS) return;
+  lastDiscordSend = now;
+
+  const urlParts = new URL(config.discord.webhookUrl);
+  const payload = JSON.stringify({
+    username: config.name || "Bansal SMP",
+    embeds: [
+      {
+        description: content,
+        color: color,
+        timestamp: new Date().toISOString(),
+        footer: { text: "Bansal SMP" },
+      },
+    ],
+  });
+
+  const req = https.request(
+    {
+      hostname: urlParts.hostname,
+      port: 443,
+      path: urlParts.pathname + urlParts.search,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(payload, "utf8"),
+      },
+    },
+    () => {},
+  );
+
+  req.on("error", (err) => {
+    addLog(`[Discord] ${err.message}`);
+  });
+  req.write(payload);
+  req.end();
 }
 
 // ============================================================
