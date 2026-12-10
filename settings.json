@@ -1,13 +1,13 @@
 {
-  "name": "AFK Bot",
+  "name": "BansalSMP",
   "bot-account": {
     "username": "Slobot00",
     "password": "",
     "type": "offline"
   },
   "server": {
-    "ip": "slobtest1.aternos.me",
-    "port": 27586,
+    "ip": "BansalSMP.aternos.me",
+    "port": 50619,
     "version": "",
     "try-creative": false
   },
@@ -31,9 +31,9 @@
       "repeat": true,
       "repeat-delay": 120,
       "messages": [
-        "I'm a regular player",
-        "Subscribe to Slobos!",
-        "I like to play Minecraft!"
+        "Subscribe to @BhuveshBansal YT",
+        "Subscribe to @BhuveshBansal YT",
+        "Subscribe to @BhuveshBansal YT"
       ]
     },
     "chat-log": true,
@@ -74,7 +74,7 @@
   },
   "discord": {
     "enabled": false,
-    "webhookUrl": "YOUR_DISCORD_WEBHOOK_URL_HERE",
+    "webhookUrl": "https://discord.com/api/webhooks/1580518347068547152/_qQt3LaOD8ZbBjYHwGsCFVLx1fMnK0sCYpN7vjamz2kqZ9L3mmiGTlRbgpgIU9qw1PgD",
     "events": {
       "connect": true,
       "disconnect": true,
