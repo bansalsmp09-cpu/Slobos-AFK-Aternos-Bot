@@ -1122,7 +1122,46 @@ function clearBotTimeouts() {
 }
 
 let forcedWaitMs = 0;
-const MIN_RECONNECT_MS = 65000;
+const MIN_RECONNECT_MS = 180000;
+
+const MOVE_PACKET_NAMES = new Set([
+  "flying",
+  "position",
+  "look",
+  "position_look",
+  "move_player_pos",
+  "move_player_rot",
+  "move_player_pos_rot",
+  "move_player_status_only",
+]);
+
+function guardMovePackets(client) {
+  if (!client || client.__bansalMoveGuard) return;
+  client.__bansalMoveGuard = true;
+  const originalWrite = client.write.bind(client);
+  client.write = (name, params) => {
+    if (!MOVE_PACKET_NAMES.has(name) || !params || typeof params !== "object") {
+      return originalWrite(name, params);
+    }
+    const next = { ...params };
+    for (const key of ["x", "y", "z", "yaw", "pitch", "yRot", "xRot"]) {
+      if (next[key] == null) continue;
+      if (!Number.isFinite(Number(next[key]))) {
+        if (key === "x" || key === "y" || key === "z") {
+          addLog(`[Bot] Blocked ${name} packet because ${key} was invalid`);
+          return;
+        }
+        next[key] = 0;
+      }
+    }
+    for (const key of ["pitch", "xRot"]) {
+      if (typeof next[key] !== "number") continue;
+      const limit = Math.abs(next[key]) <= Math.PI + 0.01 ? Math.PI / 2 - 0.01 : 90;
+      next[key] = Math.max(-limit, Math.min(limit, next[key]));
+    }
+    return originalWrite(name, next);
+  };
+}
 
 function clearAllIntervals() {
   addLog(`[Cleanup] Clearing ${activeIntervals.length} intervals`);
@@ -1211,8 +1250,15 @@ function createBot() {
 
     const player = bot;
     player.physicsEnabled = false;
+    guardMovePackets(player._client);
     player.on("login", () => {
       player.physicsEnabled = false;
+    });
+    player._client.on("position", () => {
+      player.physicsEnabled = false;
+      if (!player.entity) return;
+      if (!Number.isFinite(player.entity.yaw)) player.entity.yaw = 0;
+      if (!Number.isFinite(player.entity.pitch)) player.entity.pitch = 0;
     });
 
     // FIX: connection timeout - end the old bot before reconnecting to avoid ghost bots
@@ -1268,8 +1314,8 @@ function createBot() {
             Math.min(maxPitch, bot.entity.pitch),
           );
         }
-        bot.physicsEnabled = true;
-        addLog("[Bot] Login settled. Small anti-afk movement is now allowed");
+        bot.physicsEnabled = false;
+        addLog("[Bot] Login settled. Staying still so the server accepts movement");
         const mcData = require("minecraft-data")(bot.version);
         initializeModules(bot, mcData, null);
       };
