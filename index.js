@@ -1061,18 +1061,20 @@ app.post("/command", express.json(), (req, res) => {
 //                    END OF WEB TOOLS
 //============================================================
 
-// FIX: handle port conflict gracefully - try next port if taken
+// macOS AirPlay often holds port 5000. Try the next port once, then stop.
+let triedFallbackPort = false;
 const server = app.listen(PORT, "0.0.0.0", () => {
-  addLog(`[Server] HTTP server started on port ${server.address().port} `);
+  addLog(`[Server] HTTP server started on port ${server.address().port}`);
 });
 server.on("error", (err) => {
-  if (err.code === "EADDRINUSE") {
+  if (err.code === "EADDRINUSE" && !triedFallbackPort) {
+    triedFallbackPort = true;
     const fallbackPort = PORT + 1;
-    addLog(`[Server] Port ${PORT} in use - trying port ${fallbackPort} `);
+    addLog(`[Server] Port ${PORT} in use - trying port ${fallbackPort}`);
     server.listen(fallbackPort, "0.0.0.0");
-  } else {
-    addLog(`[Server] HTTP server error: ${err.message} `);
+    return;
   }
+  addLog(`[Server] HTTP server error: ${err.message}`);
 });
 
 // FIX: only one definition of formatUptime
@@ -1489,6 +1491,48 @@ function scheduleReconnect() {
   }, delay);
 }
 
+// 1.21.5+ uses click_event. Older versions use clickEvent.
+function usesModernTextComponents(version, protocolVersion) {
+  const match = String(version || "").match(/^(\d+)\.(\d+)(?:\.(\d+))?/);
+  if (match) {
+    const major = Number(match[1]);
+    const minor = Number(match[2]);
+    const patch = Number(match[3] || 0);
+    if (major > 1) return true;
+    if (major === 1 && minor > 21) return true;
+    if (major === 1 && minor === 21) return patch >= 5;
+    return false;
+  }
+  return Number(protocolVersion) >= 770;
+}
+
+function snbtQuote(value) {
+  return `"${String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+// The server rejects a chat command longer than 256 characters.
+const MAX_TELLRAW_LENGTH = 240;
+function buildTellrawCommand(name, line, modern) {
+  const match = String(line).match(/https?:\/\/\S+/);
+  if (!match) return null;
+  const url = match[0];
+  let prefix = String(line).slice(0, match.index).replace(/\s+$/, "");
+  const click = modern
+    ? `click_event:{action:open_url,url:${snbtQuote(url)}}`
+    : `clickEvent:{action:open_url,value:${snbtQuote(url)}}`;
+  const build = (label) => {
+    const shown = label ? `${label} ` : "";
+    return `tellraw @a {text:${snbtQuote(`<${name}> ${shown}`)},color:white,extra:[{text:${snbtQuote(url)},color:aqua,underlined:true,${click}}]}`;
+  };
+  let command = build(prefix);
+  while (command.length > MAX_TELLRAW_LENGTH && prefix.includes(" ")) {
+    prefix = prefix.replace(/\s+\S+$/, "");
+    command = build(prefix);
+  }
+  if (command.length > MAX_TELLRAW_LENGTH) command = build("");
+  return command;
+}
+
 // ============================================================
 // MODULE INITIALIZATION
 // ============================================================
@@ -1534,26 +1578,106 @@ function initializeModules(bot, mcData, defaultMove) {
   // ---------- CHAT MESSAGES ----------
   if (config.utils["chat-messages"] && config.utils["chat-messages"].enabled) {
     const messages = config.utils["chat-messages"].messages;
+    let modernOverride = null;
+    let explainedOp = false;
+
+    const explainOp = () => {
+      if (explainedOp) return;
+      explainedOp = true;
+      addLog("[Chat] In the Aternos console, run: op BansalSMP");
+    };
+
+    const sendLine = (line) => {
+      if (!bot || !botState.connected) return;
+      const text = String(line);
+      const urlMatch = text.match(/https?:\/\/\S+/);
+      if (!urlMatch) {
+        bot.chat(text);
+        botState.lastActivity = Date.now();
+        return;
+      }
+
+      const modern =
+        modernOverride == null
+          ? usesModernTextComponents(bot.version, bot.protocolVersion)
+          : modernOverride;
+      const name =
+        (config["bot-account"] && config["bot-account"].username) || "BansalSMP";
+      const command = buildTellrawCommand(name, text, modern);
+      if (!command) {
+        bot.chat(text);
+        botState.lastActivity = Date.now();
+        return;
+      }
+
+      const url = urlMatch[0];
+      let settled = false;
+      let showed = false;
+      const sendPlain = () => {
+        if (!bot || !botState.connected) return;
+        bot.chat(text);
+        botState.lastActivity = Date.now();
+        addLog("[Chat] Sent the line as normal chat so players can see it");
+      };
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        bot.removeListener("messagestr", onReply);
+      };
+      const onReply = (message) => {
+        const msg = String(message);
+        const lower = msg.toLowerCase();
+        if (msg.includes(url)) {
+          showed = true;
+          finish();
+          addLog("[Chat] Clickable link is visible in game");
+          return;
+        }
+        if (
+          lower.includes("permission") ||
+          lower.includes("unknown or incomplete") ||
+          lower.includes("incorrect argument") ||
+          lower.includes("invalid") ||
+          lower.includes("expected ") ||
+          lower.includes("malformed")
+        ) {
+          showed = true;
+          finish();
+          addLog(`[Chat] Link command was refused: ${msg}`);
+          explainOp();
+          sendPlain();
+        }
+      };
+      bot.on("messagestr", onReply);
+      setTimeout(() => {
+        const missed = !showed;
+        finish();
+        if (!missed) return;
+        addLog("[Chat] The clickable line did not show in game");
+        explainOp();
+        sendPlain();
+      }, 2000);
+      bot.chat(`/${command}`);
+      botState.lastActivity = Date.now();
+      addLog(`[Chat] Sent a clickable link (${command.length} chars, ${modern ? "1.21.5+" : "older"})`);
+    };
 
     const sendChatBlock = (entry) => {
       const lines = Array.isArray(entry) ? entry : [entry];
       lines.forEach((line, lineIndex) => {
-        setTimeout(() => {
-          if (bot && botState.connected) {
-            bot.chat(line);
-            botState.lastActivity = Date.now();
-          }
-        }, lineIndex * 400);
+        setTimeout(() => sendLine(line), lineIndex * 400);
       });
     };
 
     if (config.utils["chat-messages"].repeat) {
       let i = 0;
-      addInterval(() => {
+      const sendNext = () => {
         if (!bot || !botState.connected) return;
         sendChatBlock(messages[i]);
         i = (i + 1) % messages.length;
-      }, config.utils["chat-messages"]["repeat-delay"] * 1000);
+      };
+      setTimeout(sendNext, 5000);
+      addInterval(sendNext, config.utils["chat-messages"]["repeat-delay"] * 1000);
     } else {
       messages.forEach((entry, idx) => {
         setTimeout(() => sendChatBlock(entry), idx * 1000);
