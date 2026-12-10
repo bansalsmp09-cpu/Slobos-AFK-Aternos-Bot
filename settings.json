@@ -72,12 +72,12 @@
     "place-night": false
   },
   "discord": {
-    "enabled": false,
+    "enabled": true,
     "webhookUrl": "https://discord.com/api/webhooks/1580518347068547152/_qQt3LaOD8ZbBjYHwGsCFVLx1fMnK0sCYpN7vjamz2kqZ9L3mmiGTlRbgpgIU9qw1PgD",
     "events": {
       "connect": true,
       "disconnect": true,
-      "chat": false
+      "chat": true
     }
   },
   "chat": {
