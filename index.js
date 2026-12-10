@@ -6,11 +6,9 @@ const { Movements, pathfinder, goals } = require("mineflayer-pathfinder");
 const { GoalBlock } = goals;
 const config = require("./settings.json");
 const express = require("express");
-const http = require("http");
-const https = require("https");
 
 // ============================================================
-// EXPRESS SERVER - Keep Render/Aternos alive
+// EXPRESS SERVER - Bansal SMP status page on this Vercel project
 // ============================================================
 const app = express();
 app.use(express.json());
@@ -35,13 +33,11 @@ app.get('/', (req, res) => {
         <title>${config.name} Dashboard</title>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="stylesheet" media="print" onload="this.media='all'"
-              href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
         <style>
           *, *::before, *::after { box-sizing: border-box; }
 
           body {
-            font-family: 'Inter', -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             background: #0d1117;
             color: #e6edf3;
             display: flex;
@@ -140,11 +136,11 @@ app.get('/', (req, res) => {
         </style>
       </head>
       <body>
-        <main role="main" aria-label="AFK Bot Dashboard">
+        <main role="main" aria-label="Bansal SMP">
 
           <header>
-            <h1>AFK Bot Dashboard</h1>
-            <p>Minecraft server bot &middot; Live status</p>
+            <h1>Bansal SMP</h1>
+            <p>Bhuvesh Bansal &middot; Live status</p>
           </header>
 
           <section
@@ -272,13 +268,11 @@ app.get("/tutorial", (req, res) => {
         <title>${config.name} - Setup Guide</title>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="stylesheet" media="print" onload="this.media='all'"
-              href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
         <style>
           *, *::before, *::after { box-sizing: border-box; }
 
           body {
-            font-family: 'Inter', -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             background: #0d1117;
             color: #e6edf3;
             margin: 0;
@@ -413,7 +407,7 @@ app.get("/tutorial", (req, res) => {
 
           <header>
             <h1>Setup Guide</h1>
-            <p>Get your AFK bot running in under 15 minutes</p>
+            <p>Bansal SMP bot by Bhuvesh Bansal</p>
           </header>
 
           <div class="step-card">
@@ -444,18 +438,18 @@ app.get("/tutorial", (req, res) => {
           <div class="step-card">
             <div class="step-header">
               <div class="step-number">3</div>
-              <h2 class="step-title">Deploy on Replit (Free 24/7)</h2>
+              <h2 class="step-title">Deploy on Vercel</h2>
             </div>
             <ol>
-              <li>Import your GitHub repo into <strong>Replit</strong>.</li>
-              <li>Set the run command to <code>npm start</code>.</li>
-              <li>Hit <strong>Run</strong> — the bot connects automatically.</li>
-              <li>The bot pings itself every 10 minutes to stay alive.</li>
+              <li>Import this repo into <strong>Vercel</strong> as one project.</li>
+              <li>Set the start command to <code>npm start</code>.</li>
+              <li>Keep a single production instance so only one bot joins Bansal SMP.</li>
+              <li>The bot waits out the server login timer before it connects again.</li>
             </ol>
           </div>
 
           <footer>
-            <p>AFK Bot Dashboard &middot; ${config.name}</p>
+            <p>Bansal SMP &middot; Bhuvesh Bansal</p>
           </footer>
         </main>
       </body>
@@ -501,13 +495,11 @@ app.get("/logs", (req, res) => {
         <title>${config.name} - Logs</title>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <link rel="stylesheet" media="print" onload="this.media='all'"
-              href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
         <style>
           *, *::before, *::after { box-sizing: border-box; }
 
           body {
-            font-family: 'Inter', -apple-system, sans-serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
             background: #0d1117;
             color: #e6edf3;
             margin: 0;
@@ -746,7 +738,7 @@ app.get("/logs", (req, res) => {
           <div class="page-header">
             <div class="page-header-left">
               <h1>Bot Logs</h1>
-              <p>Live output from the AFK bot</p>
+              <p>Live output from the Bansal SMP bot</p>
             </div>
             <span class="badge">${logCount} ${logCount === 1 ? "entry" : "entries"}</span>
           </div>
@@ -796,7 +788,7 @@ app.get("/logs", (req, res) => {
           </div>
 
           <footer>
-            <p>AFK Bot Dashboard &middot; ${config.name}</p>
+            <p>Bansal SMP &middot; Bhuvesh Bansal</p>
           </footer>
         </main>
 
@@ -989,9 +981,16 @@ app.post("/stop", (req, res) => {
   if (!botRunning) return res.json({ success: false, msg: "Already stopped" });
 
   botRunning = false;
+  isReconnecting = false;
+  clearBotTimeouts();
 
   if (bot) {
-    bot.end();
+    try {
+      bot.removeAllListeners();
+      bot.end();
+    } catch (e) {
+      /* already closed */
+    }
     bot = null;
   }
 
@@ -1083,34 +1082,9 @@ function formatUptime(seconds) {
   return `${h}h ${m}m ${s} s`;
 }
 
-// ============================================================
-// SELF-PING - Prevent Render from sleeping
-// FIX: only ping if RENDER_EXTERNAL_URL is set (skip useless localhost ping)
-// ============================================================
-const SELF_PING_INTERVAL = 10 * 60 * 1000;
-
-function startSelfPing() {
-  const renderUrl = process.env.RENDER_EXTERNAL_URL;
-  if (!renderUrl) {
-    addLog(
-      "[KeepAlive] No RENDER_EXTERNAL_URL set - self-ping disabled (running locally)",
-    );
-    return;
-  }
-  setInterval(() => {
-    const protocol = renderUrl.startsWith("https") ? https : http;
-    protocol
-      .get(`${renderUrl}/ping`, (res) => {
-        // Silent success
-      })
-      .on("error", (err) => {
-        addLog(`[KeepAlive] Self-ping failed: ${err.message}`);
-      });
-  }, SELF_PING_INTERVAL);
-  addLog("[KeepAlive] Self-ping system started (every 10 min)");
-}
-
-startSelfPing();
+// One process only. A second Vercel instance would log in from another IP
+// and trip the server's "wait before logging-in again" kick.
+addLog("[KeepAlive] Bansal SMP bot is running in this process only");
 
 // ============================================================
 // MEMORY MONITORING
@@ -1147,9 +1121,8 @@ function clearBotTimeouts() {
   }
 }
 
-// FIX: Discord rate limiting - track last send time
-let lastDiscordSend = 0;
-const DISCORD_RATE_LIMIT_MS = 5000; // min 5s between webhook calls
+let forcedWaitMs = 0;
+const MIN_RECONNECT_MS = 65000;
 
 function clearAllIntervals() {
   addLog(`[Cleanup] Clearing ${activeIntervals.length} intervals`);
@@ -1164,24 +1137,36 @@ function addInterval(callback, delay) {
 }
 
 function getReconnectDelay() {
-  if (botState.wasThrottled) {
-    botState.wasThrottled = false;
-    const throttleDelay = 60000 + Math.floor(Math.random() * 60000);
-    addLog(
-      `[Bot] Throttle detected - using extended delay: ${throttleDelay / 1000}s`,
-    );
-    return throttleDelay;
+  const configured = Number(config.utils["auto-reconnect-delay"]) || MIN_RECONNECT_MS;
+  const cap = Number(config.utils["max-reconnect-delay"]) || 180000;
+  let delay = Math.max(MIN_RECONNECT_MS, configured, forcedWaitMs);
+  forcedWaitMs = 0;
+  botState.wasThrottled = false;
+
+  if (botState.reconnectAttempts > 1) {
+    delay = Math.min(delay + (botState.reconnectAttempts - 1) * 15000, cap);
   }
 
-  // FIX: read auto-reconnect-delay from settings as base delay
-  const baseDelay = config.utils["auto-reconnect-delay"] || 3000;
-  const maxDelay = config.utils["max-reconnect-delay"] || 30000;
-  const delay = Math.min(
-    baseDelay * Math.pow(2, botState.reconnectAttempts),
-    maxDelay,
-  );
-  const jitter = Math.floor(Math.random() * 2000);
+  const jitter = Math.floor(Math.random() * 5000);
   return delay + jitter;
+}
+
+function noteServerWait(reasonStr) {
+  const waitMatch = String(reasonStr).match(/wait\s+(\d+)\s+seconds?/i);
+  if (waitMatch) {
+    const seconds = Number(waitMatch[1]);
+    forcedWaitMs = Math.max(forcedWaitMs, (seconds + 8) * 1000, MIN_RECONNECT_MS);
+    botState.wasThrottled = true;
+    addLog(`[Bot] Server asked for ${seconds}s before the next login`);
+  }
+  if (
+    reasonStr.includes("invalid move") ||
+    reasonStr.includes("logging-in again") ||
+    reasonStr.includes("logging in again")
+  ) {
+    forcedWaitMs = Math.max(forcedWaitMs, MIN_RECONNECT_MS);
+    botState.wasThrottled = true;
+  }
 }
 
 function createBot() {
@@ -1221,9 +1206,14 @@ function createBot() {
       version: botVersion,
       hideErrors: false,
       checkTimeoutInterval: 600000,
+      physicsEnabled: false,
     });
 
-    bot.loadPlugin(pathfinder);
+    const player = bot;
+    player.physicsEnabled = false;
+    player.on("login", () => {
+      player.physicsEnabled = false;
+    });
 
     // FIX: connection timeout - end the old bot before reconnecting to avoid ghost bots
     clearBotTimeouts();
@@ -1257,43 +1247,56 @@ function createBot() {
       addLog(
         `[Bot] [+] Successfully spawned on server! (Version: ${bot.version})`,
       );
-      if (
-        config.discord &&
-        config.discord.events &&
-        config.discord.events.connect
-      ) {
-        sendDiscordWebhook(
-          `[+] **Connected** to \`${config.server.ip}\``,
-          0x4ade80,
-        );
+      addLog("[Bot] Standing still until login is accepted");
+
+      bot.physicsEnabled = false;
+      if (bot.entity) {
+        if (!Number.isFinite(bot.entity.yaw)) bot.entity.yaw = 0;
+        if (!Number.isFinite(bot.entity.pitch)) bot.entity.pitch = 0;
       }
 
-      // FIX: use bot.version (auto-detected) instead of config value so minecraft-data always matches
-      const mcData = require("minecraft-data")(bot.version);
-      const defaultMove = new Movements(bot, mcData);
-      defaultMove.allowFreeMotion = false;
-      defaultMove.canDig = false;
-      defaultMove.liquidCost = 1000;
-      defaultMove.fallDamageCost = 1000;
-
-      initializeModules(bot, mcData, defaultMove);
-
-      // Attempt creative mode (only works if bot has OP and enabled in settings)
-      setTimeout(() => {
-        if (bot && botState.connected && config.server["try-creative"]) {
-          bot.chat("/gamemode creative");
-          addLog("[INFO] Attempted to set creative mode (requires OP)");
+      let modulesStarted = false;
+      const startModules = () => {
+        if (modulesStarted || !bot || !botState.connected) return;
+        modulesStarted = true;
+        if (bot.entity) {
+          if (!Number.isFinite(bot.entity.yaw)) bot.entity.yaw = 0;
+          if (!Number.isFinite(bot.entity.pitch)) bot.entity.pitch = 0;
+          const maxPitch = Math.PI / 2 - 0.01;
+          bot.entity.pitch = Math.max(
+            -maxPitch,
+            Math.min(maxPitch, bot.entity.pitch),
+          );
         }
-      }, 3000);
+        bot.physicsEnabled = true;
+        addLog("[Bot] Login settled. Small anti-afk movement is now allowed");
+        const mcData = require("minecraft-data")(bot.version);
+        initializeModules(bot, mcData, null);
+      };
 
-      bot.on("messagestr", (message) => {
+      if (config.utils["auto-auth"] && config.utils["auto-auth"].enabled) {
+        const password = config.utils["auto-auth"].password;
+        setTimeout(() => {
+          if (!bot || !botState.connected) return;
+          bot.chat(`/login ${password}`);
+          addLog("[Auth] Sent /login while standing still");
+        }, 1500);
+      }
+
+      const onAuthMessage = (message) => {
+        const msg = String(message).toLowerCase();
         if (
-          message.includes("commands.gamemode.success.self") ||
-          message.includes("Set own game mode to Creative Mode")
+          msg.includes("successful") ||
+          msg.includes("logged in") ||
+          msg.includes("authenticated") ||
+          msg.includes("already logged")
         ) {
-          addLog("[INFO] Bot is now in Creative Mode.");
+          bot.removeListener("messagestr", onAuthMessage);
+          setTimeout(startModules, 2000);
         }
-      });
+      };
+      bot.on("messagestr", onAuthMessage);
+      setTimeout(startModules, 12000);
     });
 
     // FIX: 'kicked' fires before 'end'. Remove the scheduleReconnect from 'kicked'
@@ -1312,6 +1315,7 @@ function createBot() {
       clearAllIntervals();
 
       const reasonStr = String(kickReason).toLowerCase();
+      noteServerWait(reasonStr);
       if (
         reasonStr.includes("throttl") ||
         reasonStr.includes("wait before reconnect") ||
@@ -1321,16 +1325,8 @@ function createBot() {
           "[Bot] Throttle kick detected - will use extended reconnect delay",
         );
         botState.wasThrottled = true;
+        forcedWaitMs = Math.max(forcedWaitMs, MIN_RECONNECT_MS);
       }
-
-      if (
-        config.discord &&
-        config.discord.events &&
-        config.discord.events.disconnect
-      ) {
-        sendDiscordWebhook(`[!] **Kicked**: ${kickReason}`, 0xff0000);
-      }
-      // NOTE: do NOT call scheduleReconnect() here - 'end' will fire right after 'kicked' and handle it
     });
 
     // FIX: 'end' is the single reconnect trigger
@@ -1338,20 +1334,15 @@ function createBot() {
       addLog(`[Bot] Disconnected: ${reason || "Unknown reason"}`);
       botState.connected = false;
       clearAllIntervals();
-      spawnHandled = false; // reset for next connection
+      spawnHandled = false;
 
-      if (
-        config.discord &&
-        config.discord.events &&
-        config.discord.events.disconnect
-      ) {
-        sendDiscordWebhook(
-          `[-] **Disconnected**: ${reason || "Unknown"}`,
-          0xf87171,
-        );
+      noteServerWait(String(reason || "").toLowerCase());
+
+      if (!botRunning) {
+        addLog("[Bot] Stopped. Not reconnecting.");
+        return;
       }
 
-      // ALWAYS reconnect — bot must never leave the server
       scheduleReconnect();
     });
 
@@ -1431,17 +1422,6 @@ function initializeModules(bot, mcData, defaultMove) {
         tryAuth("login");
       }
     });
-
-    // Failsafe: if no prompt after 10s, try login anyway
-    setTimeout(() => {
-      if (!authHandled && bot && botState.connected) {
-        addLog(
-          "[Auth] No prompt detected after 10s, sending /login as failsafe",
-        );
-        bot.chat(`/login ${password}`);
-        authHandled = true;
-      }
-    }, 10000);
   }
 
   // ---------- CHAT MESSAGES ----------
@@ -1470,6 +1450,8 @@ function initializeModules(bot, mcData, defaultMove) {
   if (
     config.position &&
     config.position.enabled &&
+    bot.pathfinder &&
+    defaultMove &&
     !(
       config.movement &&
       config.movement["circle-walk"] &&
@@ -1633,6 +1615,10 @@ function initializeModules(bot, mcData, defaultMove) {
 // MOVEMENT HELPERS
 // ============================================================
 function startCircleWalk(bot, defaultMove) {
+  if (!bot.pathfinder || !defaultMove) {
+    addLog("[CircleWalk] Staying still. Pathfinder moves were getting the bot kicked.");
+    return;
+  }
   const radius = config.movement["circle-walk"].radius;
   let angle = 0;
   let lastPathTime = 0;
@@ -1687,8 +1673,11 @@ function startLookAround(bot) {
     if (!bot || !botState.connected) return;
     try {
       const yaw = Math.random() * Math.PI * 2 - Math.PI;
-      const pitch = (Math.random() * Math.PI) / 2 - Math.PI / 4;
-      bot.look(yaw, pitch, false);
+      const maxPitch = Math.PI / 2 - 0.01;
+      let pitch = (Math.random() * Math.PI) / 2 - Math.PI / 4;
+      pitch = Math.max(-maxPitch, Math.min(maxPitch, pitch));
+      if (!Number.isFinite(yaw) || !Number.isFinite(pitch)) return;
+      bot.look(yaw, pitch, true);
       botState.lastActivity = Date.now();
     } catch (e) {
       addLog("[LookAround] Error:", e.message);
@@ -1851,22 +1840,11 @@ function bedModule(bot, mcData) {
 }
 
 // Chat module
-// FIX: wire up discord.events.chat flag
 function chatModule(bot) {
   bot.on("chat", (username, message) => {
     if (!bot || username === bot.username) return;
 
     try {
-      // FIX: send chat events to Discord if enabled
-      if (
-        config.discord &&
-        config.discord.enabled &&
-        config.discord.events &&
-        config.discord.events.chat
-      ) {
-        sendDiscordWebhook(`💬 **${username}**: ${message}`, 0x7289da);
-      }
-
       if (config.chat && config.chat.respond) {
         const lowerMsg = message.toLowerCase();
         if (lowerMsg.includes("hello") || lowerMsg.includes("hi")) {
@@ -1912,67 +1890,6 @@ rl.on("line", (line) => {
     bot.chat(trimmed);
   }
 });
-
-// ============================================================
-// DISCORD WEBHOOK INTEGRATION
-// FIX: use Buffer.byteLength for Content-Length (handles non-ASCII usernames correctly)
-// FIX: rate limiting to avoid spam when bot is flapping
-// ============================================================
-function sendDiscordWebhook(content, color = 0x0099ff) {
-  if (
-    !config.discord ||
-    !config.discord.enabled ||
-    !config.discord.webhookUrl ||
-    config.discord.webhookUrl.includes("YOUR_DISCORD")
-  )
-    return;
-
-  // FIX: Discord rate limiting - skip if sent too recently
-  const now = Date.now();
-  if (now - lastDiscordSend < DISCORD_RATE_LIMIT_MS) {
-    addLog("[Discord] Rate limited - skipping webhook");
-    return;
-  }
-  lastDiscordSend = now;
-
-  const protocol = config.discord.webhookUrl.startsWith("https") ? https : http;
-  const urlParts = new URL(config.discord.webhookUrl);
-
-  const payload = JSON.stringify({
-    username: config.name,
-    embeds: [
-      {
-        description: content,
-        color: color,
-        timestamp: new Date().toISOString(),
-        footer: { text: "Slobos AFK Bot" },
-      },
-    ],
-  });
-
-  const options = {
-    hostname: urlParts.hostname,
-    port: 443,
-    path: urlParts.pathname + urlParts.search,
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      // FIX: use Buffer.byteLength instead of payload.length - handles non-ASCII (e.g. usernames with accents/emoji)
-      "Content-Length": Buffer.byteLength(payload, "utf8"),
-    },
-  };
-
-  const req = protocol.request(options, (res) => {
-    // Silent success
-  });
-
-  req.on("error", (e) => {
-    addLog(`[Discord] Error sending webhook: ${e.message}`);
-  });
-
-  req.write(payload);
-  req.end();
-}
 
 // ============================================================
 // CRASH RECOVERY - IMMORTAL MODE
@@ -2067,7 +1984,7 @@ process.on("SIGINT", () => {
 // START THE BOT
 // ============================================================
 addLog("=".repeat(50));
-addLog("  Minecraft AFK Bot v2.5 - Bug-Fixed Edition");
+addLog("  Bansal SMP bot  ·  Bhuvesh Bansal");
 addLog("=".repeat(50));
 addLog(`Server: ${config.server.ip}:${config.server.port}`);
 addLog(`Version: ${config.server.version}`);
@@ -2076,4 +1993,8 @@ addLog(
 );
 addLog("=".repeat(50));
 
-createBot();
+if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "production") {
+  addLog("[Bot] Vercel preview is not connecting to Bansal SMP.");
+} else {
+  createBot();
+}
