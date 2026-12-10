@@ -1520,20 +1520,29 @@ function initializeModules(bot, mcData, defaultMove) {
   // ---------- CHAT MESSAGES ----------
   if (config.utils["chat-messages"] && config.utils["chat-messages"].enabled) {
     const messages = config.utils["chat-messages"].messages;
+
+    const sendChatBlock = (entry) => {
+      const lines = Array.isArray(entry) ? entry : [entry];
+      lines.forEach((line, lineIndex) => {
+        setTimeout(() => {
+          if (bot && botState.connected) {
+            bot.chat(line);
+            botState.lastActivity = Date.now();
+          }
+        }, lineIndex * 400);
+      });
+    };
+
     if (config.utils["chat-messages"].repeat) {
       let i = 0;
       addInterval(() => {
-        if (bot && botState.connected) {
-          bot.chat(messages[i]);
-          botState.lastActivity = Date.now();
-          i = (i + 1) % messages.length;
-        }
+        if (!bot || !botState.connected) return;
+        sendChatBlock(messages[i]);
+        i = (i + 1) % messages.length;
       }, config.utils["chat-messages"]["repeat-delay"] * 1000);
     } else {
-      messages.forEach((msg, idx) => {
-        setTimeout(() => {
-          if (bot && botState.connected) bot.chat(msg);
-        }, idx * 1000);
+      messages.forEach((entry, idx) => {
+        setTimeout(() => sendChatBlock(entry), idx * 1000);
       });
     }
   }
