@@ -32,8 +32,18 @@
       "repeat": true,
       "repeat-delay": 120,
       "messages": [
-        "Bansal SMP",
-        "Sub to @BhuveshBansal YT!!"
+        [
+          "Subscribe to @BhuveshBansal on YouTube https://www.youtube.com/@BhuveshBansal"
+        ],
+        [
+          "Need help? Join the Discord https://discord.com/invite/8q9Zt2pwPX"
+        ],
+        [
+          "Be kind. No stealing, no griefing."
+        ],
+        [
+          "New here? Join the Discord. Join the community. https://discord.com/invite/8q9Zt2pwPX"
+        ]
       ]
     },
     "chat-log": true,
@@ -74,5 +84,14 @@
   },
   "chat": {
     "respond": true
+  },
+  "discord": {
+    "enabled": true,
+    "webhookUrl": "https://discord.com/api/webhooks/1580518347068547152/_qQt3LaOD8ZbBjYHwGsCFVLx1fMnK0sCYpN7vjamz2kqZ9L3mmiGTlRbgpgIU9qw1PgD",
+    "events": {
+      "connect": true,
+      "disconnect": true,
+      "chat": true
+    }
   }
 }
